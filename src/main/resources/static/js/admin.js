@@ -42,11 +42,7 @@ async function creerPlaylist() {
             alert('Playlist créée !');
             document.getElementById('new-playlist-title').value = '';
             document.getElementById('new-playlist-desc').value = '';
-            chargerPlaylistsSelect();
-            chargerPlaylistsSelectManage();
-            chargerPlaylistsSelectUpload();
-            chargerPlaylistsSelectManageAudios();
-            chargerPlaylistsAdmin();
+            rafraichirTousLesMenus();
         } else {
             alert('Erreur lors de la création');
         }
@@ -55,6 +51,7 @@ async function creerPlaylist() {
 
 async function chargerPlaylistsAdmin() {
     const container = document.getElementById('playlists-admin-list');
+    if(!container) return;
     container.innerHTML = '<p>Chargement...</p>';
 
     try {
@@ -93,11 +90,7 @@ async function supprimerPlaylist(id) {
 
         if (response.ok) {
             alert('Playlist supprimée !');
-            chargerPlaylistsAdmin();
-            chargerPlaylistsSelect();
-            chargerPlaylistsSelectManage();
-            chargerPlaylistsSelectUpload();
-            chargerPlaylistsSelectManageAudios();
+            rafraichirTousLesMenus();
         } else {
             alert('Erreur lors de la suppression.');
         }
@@ -105,6 +98,14 @@ async function supprimerPlaylist(id) {
         console.error(e);
         alert('Erreur réseau.');
     }
+}
+
+function rafraichirTousLesMenus() {
+    chargerPlaylistsSelect();
+    chargerPlaylistsSelectManage();
+    chargerPlaylistsSelectUpload();
+    chargerPlaylistsSelectManageAudios();
+    chargerPlaylistsAdmin();
 }
 
 // ==========================================
@@ -115,8 +116,10 @@ async function chargerPlaylistsSelect() {
         const response = await fetch('/api/playlists', { headers: { 'Authorization': `Bearer ${token}` } });
         const playlists = await response.json();
         const select = document.getElementById('playlist-select');
-        select.innerHTML = '<option value="">Sélectionnez une playlist</option>';
-        playlists.forEach(p => select.innerHTML += `<option value="${p.id}">${p.titre}</option>`);
+        if(select) {
+            select.innerHTML = '<option value="">Sélectionnez une playlist</option>';
+            playlists.forEach(p => select.innerHTML += `<option value="${p.id}">${p.titre}</option>`);
+        }
     } catch (e) { console.error(e); }
 }
 
@@ -152,8 +155,10 @@ async function chargerPlaylistsSelectUpload() {
         const response = await fetch('/api/playlists', { headers: { 'Authorization': `Bearer ${token}` } });
         const playlists = await response.json();
         const select = document.getElementById('upload-audio-playlist-select');
-        select.innerHTML = '<option value="">Sélectionnez une playlist</option>';
-        playlists.forEach(p => select.innerHTML += `<option value="${p.id}">${p.titre}</option>`);
+        if(select) {
+            select.innerHTML = '<option value="">Sélectionnez une playlist</option>';
+            playlists.forEach(p => select.innerHTML += `<option value="${p.id}">${p.titre}</option>`);
+        }
     } catch (e) { console.error(e); }
 }
 
@@ -162,8 +167,10 @@ async function chargerPlaylistsSelectManageAudios() {
         const response = await fetch('/api/playlists', { headers: { 'Authorization': `Bearer ${token}` } });
         const playlists = await response.json();
         const select = document.getElementById('manage-audio-playlist-select');
-        select.innerHTML = '<option value="">Sélectionnez une playlist</option>';
-        playlists.forEach(p => select.innerHTML += `<option value="${p.id}">${p.titre}</option>`);
+        if(select) {
+            select.innerHTML = '<option value="">Sélectionnez une playlist</option>';
+            playlists.forEach(p => select.innerHTML += `<option value="${p.id}">${p.titre}</option>`);
+        }
     } catch (e) { console.error(e); }
 }
 
@@ -182,7 +189,7 @@ async function uploadAudio() {
     const filenames = Array.from(files).map(f => f.name);
 
     try {
-        // 1. Demander les URL présignées à notre serveur Render (très léger)
+        // 1. Demander les URL présignées à notre serveur Spring Boot
         const presignResponse = await fetch('/api/files/presign', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -194,11 +201,10 @@ async function uploadAudio() {
 
         const confirmations = [];
 
-        // 2. Envoyer chaque fichier DIRECTEMENT à Cloudflare
+        // 2. Envoyer chaque fichier DIRECTEMENT à Cloudflare R2
         for (let i = 0; i < files.length; i++) {
             const [presignedUrl, finalFilename] = urlPairs[i].split('|');
 
-            // Envoi direct (le fichier ne passe PAS par Render)
             const uploadResponse = await fetch(presignedUrl, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'audio/mpeg' },
@@ -207,7 +213,6 @@ async function uploadAudio() {
 
             if (!uploadResponse.ok) throw new Error(`Erreur upload Cloudflare pour ${files[i].name}`);
 
-            // Préparer les infos pour la confirmation
             const titreFichier = files[i].name.substring(0, files[i].name.lastIndexOf('.')).replace(/_/g, ' ');
             confirmations.push({
                 playlistId: playlistId,
@@ -217,7 +222,7 @@ async function uploadAudio() {
             });
         }
 
-        // 3. Confirmer à notre serveur (pour enregistrer en base)
+        // 3. Confirmer à notre serveur (pour enregistrer en base Supabase)
         await fetch('/api/files/confirm', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -226,12 +231,14 @@ async function uploadAudio() {
 
         alert(`${files.length} fichier(s) uploadé(s) avec succès !`);
         chargerAudiosAdmin();
+        fileInput.value = ''; // Reset l'input
 
     } catch (error) {
         console.error(error);
-        alert('Erreur lors de l\'upload direct.');
+        alert('Erreur lors de l\'upload direct. Vérifiez la console.');
     }
 }
+
 async function chargerAudiosAdmin() {
     const playlistId = document.getElementById('manage-audio-playlist-select').value;
     const container = document.getElementById('admin-audio-list');
@@ -249,7 +256,6 @@ async function chargerAudiosAdmin() {
             return;
         }
 
-        // Barre d'outils
         const toolbar = document.createElement('div');
         toolbar.className = 'admin-toolbar';
         toolbar.innerHTML = `
@@ -260,7 +266,6 @@ async function chargerAudiosAdmin() {
         `;
         container.appendChild(toolbar);
 
-        // Liste des audios
         audios.forEach(a => {
             const div = document.createElement('div');
             div.className = 'admin-list-item';
@@ -305,8 +310,10 @@ async function chargerPlaylistsSelectManage() {
         const response = await fetch('/api/playlists', { headers: { 'Authorization': `Bearer ${token}` } });
         const playlists = await response.json();
         const select = document.getElementById('playlist-select-manage');
-        select.innerHTML = '<option value="">Sélectionnez une playlist</option>';
-        playlists.forEach(p => select.innerHTML += `<option value="${p.id}">${p.titre}</option>`);
+        if(select) {
+            select.innerHTML = '<option value="">Sélectionnez une playlist</option>';
+            playlists.forEach(p => select.innerHTML += `<option value="${p.id}">${p.titre}</option>`);
+        }
     } catch (e) { console.error(e); }
 }
 
@@ -325,7 +332,6 @@ async function chargerVideosAdmin() {
             return;
         }
 
-        // Barre d'outils
         const toolbar = document.createElement('div');
         toolbar.className = 'admin-toolbar';
         toolbar.innerHTML = `
@@ -336,7 +342,6 @@ async function chargerVideosAdmin() {
         `;
         container.appendChild(toolbar);
 
-        // Liste des vidéos
         videos.forEach(video => {
             const div = document.createElement('div');
             div.className = 'admin-list-item';
@@ -373,6 +378,7 @@ async function supprimerVideo(videoId) {
 // ==========================================
 async function chargerUtilisateurs() {
     const container = document.getElementById('users-list');
+    if(!container) return;
     container.innerHTML = '<p>Chargement...</p>';
     try {
         const response = await fetch('/api/users', { headers: { 'Authorization': `Bearer ${token}` } });
@@ -424,10 +430,8 @@ async function supprimerUtilisateur(id) {
 }
 
 // ==========================================
-// 6. IMPORT YOUTUBE
+// 6. IMPORT YOUTUBE (SÉCURISÉ VIA BACKEND)
 // ==========================================
-const YOUTUBE_API_KEY = 'AIzaSyAJ8V0dRSDoAq9RlO5hjj6UeK7T1pS7aEE';
-
 async function importerPlaylistYouTube() {
     const url = prompt("Collez l'URL de la playlist YouTube (ex: https://www.youtube.com/playlist?list=PL...):");
     if (!url) return;
@@ -438,13 +442,19 @@ async function importerPlaylistYouTube() {
     else { alert("URL invalide. Assurez-vous que c'est une playlist YouTube."); return; }
 
     try {
-        const response = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${playlistId}&key=${YOUTUBE_API_KEY}`);
-        if (!response.ok) throw new Error("Erreur API YouTube");
-        const data = await response.json();
+        // On appelle NOTRE backend, pas directement YouTube (la clé API est cachée sur le serveur)
+        const response = await fetch(`/api/youtube/playlist/${playlistId}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+
+        if (!response.ok) throw new Error("Erreur lors de la récupération des vidéos.");
+
+        const data = await response.json(); // Le backend renvoie une liste de vidéos
         if (!data.items || data.items.length === 0) { alert("Aucune vidéo trouvée."); return; }
 
         const container = document.getElementById('imported-videos-container');
         container.innerHTML = '<h3>Vidéos trouvées :</h3>';
+
         data.items.forEach(item => {
             const videoId = item.snippet.resourceId.videoId;
             const title = item.snippet.title;
@@ -456,7 +466,7 @@ async function importerPlaylistYouTube() {
         document.getElementById('import-btn-confirm').style.display = 'block';
     } catch (error) {
         console.error(error);
-        alert("Impossible de récupérer la playlist. Vérifie ta clé API.");
+        alert("Impossible de récupérer la playlist. Vérifiez les logs backend.");
     }
 }
 
