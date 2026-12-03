@@ -13,13 +13,13 @@ import java.net.URI;
 @Configuration
 public class S3Config {
 
-    @Value("${R2_ACCESS_KEY}")
+    @Value("${R2_ACCESS_KEY:valeur_vide}")
     private String accessKey;
 
-    @Value("${R2_SECRET_KEY}")
+    @Value("${R2_SECRET_KEY:valeur_vide}")
     private String secretKey;
 
-    @Value("${R2_ENDPOINT}")
+    @Value("${R2_ENDPOINT:https://valeur_vide.r2.cloudflarestorage.com}")
     private String endpoint;
 
     @Bean
@@ -28,7 +28,7 @@ public class S3Config {
                 .endpointOverride(URI.create(endpoint))
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create(accessKey, secretKey)))
-                .region(Region.of("auto")) // R2 utilise "auto" comme région
+                .region(Region.of("auto"))
                 .build();
     }
 }
