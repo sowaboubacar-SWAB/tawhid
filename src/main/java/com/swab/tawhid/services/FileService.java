@@ -1,5 +1,6 @@
 package com.swab.tawhid.services;
 
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.regions.Region;
@@ -8,6 +9,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.UUID;
 
@@ -15,7 +17,6 @@ import java.util.UUID;
 public class FileService {
 
     private final S3Client s3Client;
-    private final S3Presigner presigner;
 
     @Value("${R2_BUCKET_NAME}")
     private String bucketName;
@@ -23,12 +24,23 @@ public class FileService {
     @Value("${R2_ENDPOINT}")
     private String endpoint;
 
+    @Value("${R2_ACCESS_KEY}")
+    private String accessKey;
+
+    @Value("${R2_SECRET_KEY}")
+    private String secretKey;
+
+    private S3Presigner presigner;
+
     public FileService(S3Client s3Client) {
         this.s3Client = s3Client;
+    }
 
-        // ⚠️ LA CORRECTION EST ICI : On force la région "auto"
+    // 👇 On initialise le presigner APRES l'injection des @Value
+    @PostConstruct
+    public void init() {
         this.presigner = S3Presigner.builder()
-                .endpointOverride(java.net.URI.create(endpoint))
+                .endpointOverride(URI.create(endpoint))
                 .region(Region.of("auto"))
                 .build();
     }
