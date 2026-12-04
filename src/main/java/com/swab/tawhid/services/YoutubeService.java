@@ -6,7 +6,7 @@ import org.springframework.web.client.RestTemplate;
 
 @Service
 public class YoutubeService {
-    @Value("${YOUTUBE_API_KEY}")
+    @Value("${YOUTUBE_API_KEY:valeur_vide}")
     private String apiKey;
 
     private final RestTemplate restTemplate = new RestTemplate();
