@@ -2,7 +2,7 @@ package com.swab.tawhid.controllers;
 
 import com.swab.tawhid.entites.Audio;
 import com.swab.tawhid.services.AudioService;
-import com.swab.tawhid.services.FileService; // On importe le nouveau service
+import com.swab.tawhid.services.FileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,20 +16,24 @@ import java.util.List;
 public class FileController {
 
     private final AudioService audioService;
-    private final FileService fileService; // On utilise le nouveau FileService
+    private final FileService fileService;
 
-    // 1. Route pour obtenir les URLs d'upload direct
     @PostMapping("/presign")
-    public ResponseEntity<List<String>> getUploadUrls(@RequestBody List<String> filenames) {
-        List<String> urls = new ArrayList<>();
-        for (String filename : filenames) {
-            // On appelle la méthode du nouveau FileService
-            urls.add(fileService.generatePresignedUrl(filename));
+    public ResponseEntity<?> getUploadUrls(@RequestBody List<String> filenames) {
+        try {
+            List<String> urls = new ArrayList<>();
+            for (String filename : filenames) {
+                urls.add(fileService.generatePresignedUrl(filename));
+            }
+            return ResponseEntity.ok(urls);
+        } catch (Exception e) {
+            // 👇 On affiche l'erreur dans les logs Railway
+            System.err.println("❌ ERREUR PRESIGN : " + e.getMessage());
+            e.printStackTrace();
+            return ResponseEntity.status(500).body("Erreur: " + e.getMessage());
         }
-        return ResponseEntity.ok(urls);
     }
 
-    // 2. Route pour confirmer l'upload
     @PostMapping("/confirm")
     public ResponseEntity<String> confirmUpload(@RequestBody List<AudioConfirmation> confirmations) {
         for (AudioConfirmation conf : confirmations) {
@@ -42,6 +46,5 @@ public class FileController {
         return ResponseEntity.ok("Upload confirmé et audios enregistrés !");
     }
 
-    // Record pour recevoir les infos de confirmation
     public record AudioConfirmation(Long playlistId, String titre, String artiste, String filename) {}
 }
