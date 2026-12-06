@@ -148,7 +148,7 @@ async function ajouterVideo() {
 }
 
 // ==========================================
-// 3. AUDIOS (Upload / Gestion)
+// 3. AUDIOS (Upload / Gestion) - LA GRANDE CORRECTION ICI !
 // ==========================================
 async function chargerPlaylistsSelectUpload() {
     try {
@@ -185,73 +185,32 @@ async function uploadAudio() {
         return;
     }
 
-    const files = fileInput.files;
-    const filenames = Array.from(files).map(f => f.name);
+    // On prépare les données pour l'envoi au backend
+    const formData = new FormData();
+    formData.append('playlistId', playlistId);
+    formData.append('titre', titre);
+    formData.append('artiste', artiste);
+
+    for (let i = 0; i < fileInput.files.length; i++) {
+        formData.append('files', fileInput.files[i]);
+    }
 
     try {
-        // 1. Demander les URL présignées à notre serveur Spring Boot
-        const presignResponse = await fetch('/api/files/presign', {
+        // On envoie TOUT au backend (beaucoup plus simple et pas de CORS)
+        const response = await fetch('/api/files/upload', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify(filenames)
+            headers: { 'Authorization': `Bearer ${token}` }, // Pas de Content-Type, le navigateur gère
+            body: formData
         });
 
-        if (!presignResponse.ok) throw new Error('Erreur de génération des URLs');
-        const urlPairs = await presignResponse.json();
-
-        const confirmations = [];
-
-        // 2. Envoyer chaque fichier DIRECTEMENT à Cloudflare R2
-        for (let i = 0; i < files.length; i++) {
-            try {
-                if (!urlPairs[i]) {
-                    console.error(`Pas d'URL présignée pour le fichier ${files[i].name}`);
-                    continue;
-                }
-
-                const parts = urlPairs[i].split('|');
-                const presignedUrl = parts[0];
-                const finalFilename = parts.length > 1 ? parts[1] : files[i].name;
-
-                // 👇 LA CORRECTION EST ICI : on retire le header Content-Type
-                const uploadResponse = await fetch(presignedUrl, {
-                    method: 'PUT',
-                    body: files[i]
-                });
-
-                if (!uploadResponse.ok) throw new Error(`Erreur Cloudflare pour ${files[i].name}`);
-
-                const titreFichier = files[i].name.substring(0, files[i].name.lastIndexOf('.')).replace(/_/g, ' ');
-
-                confirmations.push({
-                    playlistId: parseInt(playlistId),
-                    titre: (titre.trim() !== '' && files.length === 1) ? titre : (titreFichier || "Audio sans titre"),
-                    artiste: artiste || "Artiste inconnu",
-                    filename: finalFilename
-                });
-            } catch (err) {
-                console.error(`Échec de l'upload pour le fichier ${files[i].name}:`, err);
-            }
+        if (response.ok) {
+            alert(`${fileInput.files.length} fichier(s) uploadé(s) avec succès !`);
+            chargerAudiosAdmin();
+            fileInput.value = ''; // Reset l'input
+        } else {
+            const error = await response.text();
+            throw new Error(error);
         }
-
-        // Si aucun fichier n'a réussi à être uploadé
-        if (confirmations.length === 0) {
-            throw new Error("Aucun fichier n'a pu être uploadé. Vérifiez la console.");
-        }
-
-        // 3. Confirmer à notre serveur (pour enregistrer en base Supabase)
-        const confirmResponse = await fetch('/api/files/confirm', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-            body: JSON.stringify(confirmations)
-        });
-
-        if (!confirmResponse.ok) throw new Error('Erreur de confirmation en base');
-
-        alert(`${confirmations.length} fichier(s) uploadé(s) avec succès !`);
-        chargerAudiosAdmin();
-        fileInput.value = ''; // Reset l'input
-
     } catch (error) {
         console.error(error);
         alert('Erreur lors de l\'upload : ' + error.message);
@@ -461,14 +420,13 @@ async function importerPlaylistYouTube() {
     else { alert("URL invalide. Assurez-vous que c'est une playlist YouTube."); return; }
 
     try {
-        // On appelle NOTRE backend, pas directement YouTube (la clé API est cachée sur le serveur)
         const response = await fetch(`/api/youtube/playlist/${playlistId}`, {
             headers: { 'Authorization': `Bearer ${token}` }
         });
 
         if (!response.ok) throw new Error("Erreur lors de la récupération des vidéos.");
 
-        const data = await response.json(); // Le backend renvoie une liste de vidéos
+        const data = await response.json();
         if (!data.items || data.items.length === 0) { alert("Aucune vidéo trouvée."); return; }
 
         const container = document.getElementById('imported-videos-container');

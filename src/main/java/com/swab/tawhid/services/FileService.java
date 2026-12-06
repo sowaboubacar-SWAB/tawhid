@@ -3,8 +3,10 @@ package com.swab.tawhid.services;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -12,6 +14,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.UUID;
@@ -58,7 +61,6 @@ public class FileService {
         PutObjectRequest objectRequest = PutObjectRequest.builder()
                 .bucket(bucketName)
                 .key(uniqueKey)
-                //.contentType("audio/mpeg")
                 .build();
 
         PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
@@ -66,7 +68,21 @@ public class FileService {
                 .putObjectRequest(objectRequest)
                 .build();
 
-        // 👇 LA CORRECTION EST ICI : on ajoute | et le nom du fichier
         return presigner.presignPutObject(presignRequest).url().toString() + "|" + uniqueKey;
+    }
+
+    // 👇 LA NOUVELLE MÉTHODE EST ICI
+    public String uploadFileToR2(MultipartFile file) throws IOException {
+        String originalFilename = file.getOriginalFilename();
+        String uniqueKey = UUID.randomUUID().toString() + "_" + originalFilename;
+
+        PutObjectRequest objectRequest = PutObjectRequest.builder()
+                .bucket(bucketName)
+                .key(uniqueKey)
+                .build();
+
+        s3Client.putObject(objectRequest, RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
+
+        return uniqueKey;
     }
 }
