@@ -213,9 +213,9 @@ async function uploadAudio() {
                 const presignedUrl = parts[0];
                 const finalFilename = parts.length > 1 ? parts[1] : files[i].name;
 
+                // 👇 LA CORRECTION EST ICI : on retire le header Content-Type
                 const uploadResponse = await fetch(presignedUrl, {
                     method: 'PUT',
-                    headers: { 'Content-Type': 'audio/mpeg' },
                     body: files[i]
                 });
 
