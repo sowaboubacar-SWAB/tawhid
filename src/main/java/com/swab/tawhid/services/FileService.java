@@ -58,7 +58,7 @@ public class FileService {
         PutObjectRequest objectRequest = PutObjectRequest.builder()
                 .bucket(bucketName)
                 .key(uniqueKey)
-                .contentType("audio/mpeg")
+                //.contentType("audio/mpeg")
                 .build();
 
         PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
