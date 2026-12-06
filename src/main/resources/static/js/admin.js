@@ -203,28 +203,40 @@ async function uploadAudio() {
 
         // 2. Envoyer chaque fichier DIRECTEMENT à Cloudflare R2
         for (let i = 0; i < files.length; i++) {
-            // 👇 SÉCURITÉ : on gère le cas où le | est absent
-            const parts = urlPairs[i].split('|');
-            const presignedUrl = parts[0];
-            const finalFilename = parts.length > 1 ? parts[1] : files[i].name;
+            try {
+                if (!urlPairs[i]) {
+                    console.error(`Pas d'URL présignée pour le fichier ${files[i].name}`);
+                    continue;
+                }
 
-            const uploadResponse = await fetch(presignedUrl, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'audio/mpeg' },
-                body: files[i]
-            });
+                const parts = urlPairs[i].split('|');
+                const presignedUrl = parts[0];
+                const finalFilename = parts.length > 1 ? parts[1] : files[i].name;
 
-            if (!uploadResponse.ok) throw new Error(`Erreur upload Cloudflare pour ${files[i].name}`);
+                const uploadResponse = await fetch(presignedUrl, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'audio/mpeg' },
+                    body: files[i]
+                });
 
-            const titreFichier = files[i].name.substring(0, files[i].name.lastIndexOf('.')).replace(/_/g, ' ');
+                if (!uploadResponse.ok) throw new Error(`Erreur Cloudflare pour ${files[i].name}`);
 
-            // 👇 SÉCURITÉ : on s'assure que le titre et l'artiste ne sont jamais vides
-            confirmations.push({
-                playlistId: parseInt(playlistId),
-                titre: (titre.trim() !== '' && files.length === 1) ? titre : (titreFichier || "Audio sans titre"),
-                artiste: artiste || "Artiste inconnu",
-                filename: finalFilename
-            });
+                const titreFichier = files[i].name.substring(0, files[i].name.lastIndexOf('.')).replace(/_/g, ' ');
+
+                confirmations.push({
+                    playlistId: parseInt(playlistId),
+                    titre: (titre.trim() !== '' && files.length === 1) ? titre : (titreFichier || "Audio sans titre"),
+                    artiste: artiste || "Artiste inconnu",
+                    filename: finalFilename
+                });
+            } catch (err) {
+                console.error(`Échec de l'upload pour le fichier ${files[i].name}:`, err);
+            }
+        }
+
+        // Si aucun fichier n'a réussi à être uploadé
+        if (confirmations.length === 0) {
+            throw new Error("Aucun fichier n'a pu être uploadé. Vérifiez la console.");
         }
 
         // 3. Confirmer à notre serveur (pour enregistrer en base Supabase)
@@ -236,7 +248,7 @@ async function uploadAudio() {
 
         if (!confirmResponse.ok) throw new Error('Erreur de confirmation en base');
 
-        alert(`${files.length} fichier(s) uploadé(s) avec succès !`);
+        alert(`${confirmations.length} fichier(s) uploadé(s) avec succès !`);
         chargerAudiosAdmin();
         fileInput.value = ''; // Reset l'input
 
