@@ -41,7 +41,6 @@ public class FileService {
 
     @PostConstruct
     public void init() {
-        // 👇 On donne les identifiants au presigner
         this.presigner = S3Presigner.builder()
                 .endpointOverride(URI.create(endpoint))
                 .credentialsProvider(StaticCredentialsProvider.create(
@@ -59,7 +58,7 @@ public class FileService {
         PutObjectRequest objectRequest = PutObjectRequest.builder()
                 .bucket(bucketName)
                 .key(uniqueKey)
-                .contentType("audio/mpeg") // Optionnel, force le type
+                .contentType("audio/mpeg")
                 .build();
 
         PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
@@ -67,6 +66,7 @@ public class FileService {
                 .putObjectRequest(objectRequest)
                 .build();
 
-        return presigner.presignPutObject(presignRequest).url().toString();
+        // 👇 LA CORRECTION EST ICI : on ajoute | et le nom du fichier
+        return presigner.presignPutObject(presignRequest).url().toString() + "|" + uniqueKey;
     }
 }

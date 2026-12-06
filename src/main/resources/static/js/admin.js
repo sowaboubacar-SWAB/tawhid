@@ -197,13 +197,16 @@ async function uploadAudio() {
         });
 
         if (!presignResponse.ok) throw new Error('Erreur de génération des URLs');
-        const urlPairs = await presignResponse.json(); // Liste de "URL|NOM_FICHIER"
+        const urlPairs = await presignResponse.json();
 
         const confirmations = [];
 
         // 2. Envoyer chaque fichier DIRECTEMENT à Cloudflare R2
         for (let i = 0; i < files.length; i++) {
-            const [presignedUrl, finalFilename] = urlPairs[i].split('|');
+            // 👇 SÉCURITÉ : on gère le cas où le | est absent
+            const parts = urlPairs[i].split('|');
+            const presignedUrl = parts[0];
+            const finalFilename = parts.length > 1 ? parts[1] : files[i].name;
 
             const uploadResponse = await fetch(presignedUrl, {
                 method: 'PUT',
@@ -214,20 +217,24 @@ async function uploadAudio() {
             if (!uploadResponse.ok) throw new Error(`Erreur upload Cloudflare pour ${files[i].name}`);
 
             const titreFichier = files[i].name.substring(0, files[i].name.lastIndexOf('.')).replace(/_/g, ' ');
+
+            // 👇 SÉCURITÉ : on s'assure que le titre et l'artiste ne sont jamais vides
             confirmations.push({
-                playlistId: playlistId,
-                titre: (titre.trim() !== '' && files.length === 1) ? titre : titreFichier,
-                artiste: artiste,
+                playlistId: parseInt(playlistId),
+                titre: (titre.trim() !== '' && files.length === 1) ? titre : (titreFichier || "Audio sans titre"),
+                artiste: artiste || "Artiste inconnu",
                 filename: finalFilename
             });
         }
 
         // 3. Confirmer à notre serveur (pour enregistrer en base Supabase)
-        await fetch('/api/files/confirm', {
+        const confirmResponse = await fetch('/api/files/confirm', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
             body: JSON.stringify(confirmations)
         });
+
+        if (!confirmResponse.ok) throw new Error('Erreur de confirmation en base');
 
         alert(`${files.length} fichier(s) uploadé(s) avec succès !`);
         chargerAudiosAdmin();
@@ -235,7 +242,7 @@ async function uploadAudio() {
 
     } catch (error) {
         console.error(error);
-        alert('Erreur lors de l\'upload direct. Vérifiez la console.');
+        alert('Erreur lors de l\'upload : ' + error.message);
     }
 }
 
