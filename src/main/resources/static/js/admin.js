@@ -185,32 +185,54 @@ async function uploadAudio() {
         return;
     }
 
-    // On prépare les données pour l'envoi au backend
-    const formData = new FormData();
-    formData.append('playlistId', playlistId);
-    formData.append('titre', titre);
-    formData.append('artiste', artiste);
-
-    for (let i = 0; i < fileInput.files.length; i++) {
-        formData.append('files', fileInput.files[i]);
-    }
+    const files = fileInput.files;
+    const filenames = Array.from(files).map(f => f.name);
 
     try {
-        // On envoie TOUT au backend (beaucoup plus simple et pas de CORS)
-        const response = await fetch('/api/files/upload', {
+        const presignResponse = await fetch('/api/files/presign', {
             method: 'POST',
-            headers: { 'Authorization': `Bearer ${token}` }, // Pas de Content-Type, le navigateur gère
-            body: formData
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify(filenames)
         });
 
-        if (response.ok) {
-            alert(`${fileInput.files.length} fichier(s) uploadé(s) avec succès !`);
-            chargerAudiosAdmin();
-            fileInput.value = ''; // Reset l'input
-        } else {
-            const error = await response.text();
-            throw new Error(error);
+        if (!presignResponse.ok) throw new Error('Erreur de génération des URLs');
+        const urlPairs = await presignResponse.json();
+
+        const confirmations = [];
+
+        for (let i = 0; i < files.length; i++) {
+            const parts = urlPairs[i].split('|');
+            const presignedUrl = parts[0];
+            const finalFilename = parts.length > 1 ? parts[1] : files[i].name;
+
+            const uploadResponse = await fetch(presignedUrl, {
+                method: 'PUT',
+                body: files[i]
+            });
+
+            if (!uploadResponse.ok) throw new Error(`Erreur Cloudflare pour ${files[i].name}`);
+
+            const titreFichier = files[i].name.substring(0, files[i].name.lastIndexOf('.')).replace(/_/g, ' ');
+            confirmations.push({
+                playlistId: parseInt(playlistId),
+                titre: (titre.trim() !== '' && files.length === 1) ? titre : (titreFichier || "Audio sans titre"),
+                artiste: artiste || "Artiste inconnu",
+                filename: finalFilename
+            });
         }
+
+        const confirmResponse = await fetch('/api/files/confirm', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify(confirmations)
+        });
+
+        if (!confirmResponse.ok) throw new Error('Erreur de confirmation en base');
+
+        alert(`${files.length} fichier(s) uploadé(s) avec succès !`);
+        chargerAudiosAdmin();
+        fileInput.value = '';
+
     } catch (error) {
         console.error(error);
         alert('Erreur lors de l\'upload : ' + error.message);
